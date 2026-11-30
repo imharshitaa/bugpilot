@@ -93,3 +93,20 @@ xxe:
     - "xml parser"
     - "external entity"
     - "doctype is disallowed"
+
+bfla:
+  privileged_paths:
+    - "/admin"
+    - "/internal"
+    - "/api/admin"
+    - "/api/users"
+    - "/api/v1/admin"
+    - "/management"
+  success_statuses: [200]
+  error_indicators:
+    - "not found"
+    - "404"
+    - "403"
+    - "forbidden"
+    - "unauthorized"
+    - "method not allowed"

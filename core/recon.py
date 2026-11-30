@@ -12,6 +12,8 @@ import socket
 import ssl
 from urllib.parse import urlsplit
 
+from core.vuln_intel import match_banner_cves
+
 
 class Recon:
     def __init__(self, utils):
@@ -71,6 +73,10 @@ class Recon:
         }
         if parsed.scheme == "https" and host:
             info["tls"] = self._tls_summary(host, port=port)
+
+        cve_matches = match_banner_cves(info.get("server"), info.get("powered_by"))
+        if cve_matches:
+            info["cve_matches"] = cve_matches
 
         return info
 

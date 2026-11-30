@@ -19,6 +19,7 @@ MITIGATIONS = {
     "graphql_specific_testing": "Disable introspection in production and enforce resolver-level authorization.",
     "file_upload_testing": "Validate MIME/content, enforce extension allowlists, and isolate uploaded files.",
     "xxe": "Disable external entities/DTDs in XML parsers and use hardened parser configuration.",
+    "bfla": "Enforce server-side, per-role authorization checks on every privileged function/route, not just authentication.",
 }
 
 EXPLOIT_METHODS = {
@@ -94,6 +95,10 @@ EXPLOIT_METHODS = {
         "Replay safe XXE parser probes and inspect parser error indicators.",
         "Validate XML parser is configured to reject external entities."
     ],
+    "bfla": [
+        "Probe common privileged-looking paths under the current (low-priv/unauthenticated) session.",
+        "Verify every privileged route enforces a server-side role/permission check, not just authentication."
+    ],
 }
 
 REFERENCES = {
@@ -115,4 +120,5 @@ REFERENCES = {
     "graphql_specific_testing": "https://cheatsheetseries.owasp.org/cheatsheets/GraphQL_Cheat_Sheet.html",
     "file_upload_testing": "https://cheatsheetseries.owasp.org/cheatsheets/File_Upload_Cheat_Sheet.html",
     "xxe": "https://owasp.org/www-community/vulnerabilities/XML_External_Entity_(XXE)_Processing",
+    "bfla": "https://cheatsheetseries.owasp.org/cheatsheets/Authorization_Cheat_Sheet.html",
 }

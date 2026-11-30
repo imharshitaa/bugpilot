@@ -21,9 +21,11 @@ import threading
 from urllib.parse import urlencode
 from wsgiref.simple_server import WSGIRequestHandler, make_server
 
-from flask import Flask, request, redirect, abort
+from flask import Flask, request, redirect, abort, session
 
 app = Flask(__name__)
+# Lab-only secret -- never reuse this value anywhere else.
+app.secret_key = "bugpilot-lab-only-not-a-secret"
 
 _ITEMS = {
     1: "Blue Widget (owner: alice)",
@@ -89,6 +91,8 @@ def go():
 @app.route("/login", methods=["GET", "POST"])
 def login():
     if request.method == "POST":
+        session["authenticated"] = True
+        session["user"] = request.form.get("username", "anonymous")
         return "<html><body><p>Login submitted.</p></body></html>"
     # Intentionally vulnerable: POST form with no anti-CSRF token field.
     return (
@@ -100,6 +104,22 @@ def login():
         "</form>"
         "</body></html>"
     )
+
+
+@app.route("/account")
+def account():
+    # Real authorization check, unlike the other intentionally-broken
+    # routes -- used to validate core/auth_session.py's login flow.
+    if not session.get("authenticated"):
+        abort(401)
+    return f"<html><body><p>Account dashboard for: {session.get('user')}</p></body></html>"
+
+
+@app.route("/admin")
+def admin_panel():
+    # Intentionally vulnerable: an admin-looking route with no
+    # authentication or authorization check, for modules/bfla.py.
+    return "<html><body><h1>Admin Panel</h1><p>Welcome, admin.</p></body></html>"
 
 
 class _QuietHandler(WSGIRequestHandler):

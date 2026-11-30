@@ -7,6 +7,7 @@ import yaml
 
 from core.plugin_manager import PluginManager
 from core.risk_scorer import RiskScorer
+from core.vuln_intel import cwe_name, cvss_reference
 from models.prompts import EXPLOIT_METHODS, MITIGATIONS, REFERENCES
 from models.severity import get_severity
 
@@ -30,6 +31,7 @@ LAB_VALIDATION_GUIDE = {
     "graphql_specific_testing": "Validate GraphQL introspection and resolver auth constraints in staging.",
     "file_upload_testing": "Use a lab upload endpoint and verify strict content validation.",
     "xxe": "Replay XML entity probes in a lab parser with external entity access disabled.",
+    "bfla": "Use a low-privilege test account in staging and confirm the route is actually blocked.",
 }
 
 
@@ -213,6 +215,11 @@ class Scanner:
         finding["normalized_type"] = vuln_type
         finding["module"] = module_name
         finding["severity"] = severity
+        finding["cwe_name"] = cwe_name(finding.get("cwe", ""))
+        cvss = cvss_reference(vuln_type)
+        if cvss:
+            finding["cvss_vector"] = cvss["vector"]
+            finding["cvss_score"] = cvss["base_score"]
         finding.update(self.risk_scorer.score(finding))
         finding["vulnerability_point"] = finding.get("endpoint", "unknown")
         finding["target_response"] = self._response_snapshot(

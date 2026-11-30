@@ -55,3 +55,42 @@ def test_compare_findings_empty_current_all_baseline_are_resolved():
     assert result["new_count"] == 0
     assert result["resolved_count"] == 1
     assert result["persisting_count"] == 0
+
+
+def test_compare_findings_new_severity_breakdown_counts_by_level():
+    current = [
+        {"type": "sqli", "endpoint": "http://a/", "payload": "p1", "severity": "critical"},
+        {"type": "xss", "endpoint": "http://a/", "payload": "p2", "severity": "high"},
+        {"type": "idor", "endpoint": "http://a/", "payload": "p3", "severity": "medium"},
+    ]
+
+    result = compare_findings([], current)
+
+    assert result["new_severity_breakdown"] == {
+        "critical": 1,
+        "high": 1,
+        "medium": 1,
+        "low": 0,
+    }
+
+
+def test_compare_findings_has_new_critical_or_high_true_when_present():
+    current = [{"type": "sqli", "endpoint": "http://a/", "payload": "p", "severity": "high"}]
+    result = compare_findings([], current)
+    assert result["has_new_critical_or_high"] is True
+
+
+def test_compare_findings_has_new_critical_or_high_false_for_medium_and_low_only():
+    current = [
+        {"type": "xss", "endpoint": "http://a/", "payload": "p1", "severity": "medium"},
+        {"type": "misconfig", "endpoint": "http://a/", "payload": "p2", "severity": "low"},
+    ]
+    result = compare_findings([], current)
+    assert result["has_new_critical_or_high"] is False
+
+
+def test_compare_findings_resolved_severity_breakdown_tracks_baseline_only():
+    baseline = [{"type": "xss", "endpoint": "http://a/", "payload": "p", "severity": "high"}]
+    result = compare_findings(baseline, [])
+    assert result["resolved_severity_breakdown"]["high"] == 1
+    assert result["new_severity_breakdown"] == {"critical": 0, "high": 0, "medium": 0, "low": 0}

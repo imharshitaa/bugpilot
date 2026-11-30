@@ -211,6 +211,8 @@ def _test_like_command(command, target, extra_args, export_enabled=False, export
     export_value = export_value or extra_export_value
 
     if command == "test":
+        # test = detection + re-send each finding once more to confirm it
+        # reproduces, distinct from scan's detect-only behavior.
         forwarded = [
             "--headless",
             "--targets",
@@ -221,9 +223,11 @@ def _test_like_command(command, target, extra_args, export_enabled=False, export
             "markdown,json,sarif",
             "--validate-findings",
             "none",
+            "--revalidate",
         ] + extra
     else:
-        # exploit = safe evidence/validation mode.
+        # exploit = test's confirm-reproduction step, then run confirmed
+        # findings through existing isolated lab validation.
         forwarded = [
             "--headless",
             "--targets",
@@ -234,6 +238,7 @@ def _test_like_command(command, target, extra_args, export_enabled=False, export
             "json",
             "--validate-findings",
             "all",
+            "--revalidate",
         ] + extra
 
     if export_enabled and "--formats" not in forwarded:
@@ -292,6 +297,8 @@ def cli():
     info_parser = subparsers.add_parser("info", help="Show project info and quick-start")
     info_parser.add_argument("args", nargs=argparse.REMAINDER)
 
+    list_modules_parser = subparsers.add_parser("list-modules", help="List available detection modules/plugins")
+
     if len(sys.argv) == 1:
         _print_banner()
         parser.print_help()
@@ -301,6 +308,8 @@ def cli():
     if parsed.command == "info":
         _print_banner()
         return 0
+    if parsed.command == "list-modules":
+        return _run_main_with_args(["--list-modules"])
     if parsed.command == "scan":
         return _scan_command(parsed.args)
     if parsed.command == "recon":

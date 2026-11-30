@@ -91,7 +91,7 @@ BugPilot is a command-orchestrated application-security testing framework design
   end-to-end scan against `labapp`.
 
 ### Product page and deployment files
-- `product-page/index.html`, `product-page/styles.css`, `product-page/app.js`: the public product
+- `product-page-bugpilot/index.html`, `product-page-bugpilot/styles.css`, `product-page-bugpilot/app.js`: the public product
   page — overview, detection modules, authorization/SSRF model, example finding/report shapes,
   architecture, install instructions, and an embedded terminal. The terminal is a scripted
   simulation with a persistent banner stating that it makes no real network requests and does not
@@ -164,14 +164,14 @@ python3 main.py --headless --authorize \
 
 ## 8) GitHub Pages Product Page Access
 
-- Public URL: `https://imharshitaa.github.io/bugpilot/product-page/`
+- Public URL: `https://imharshitaa.github.io/bugpilot/product-page-bugpilot/`
 - The embedded terminal on the page is a scripted simulation only — no backend connection, no
   network requests (see the banner on the page itself).
 - Local preview:
 ```bash
 python3 -m http.server 8080 --bind 127.0.0.1 --directory .
 ```
-Then open `http://127.0.0.1:8080/product-page/`.
+Then open `http://127.0.0.1:8080/product-page-bugpilot/`.
 
 ## 9) Project Setup Steps (Canonical)
 

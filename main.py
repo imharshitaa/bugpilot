@@ -10,14 +10,16 @@ import os
 import sys
 from urllib.parse import urlsplit
 
+from core.auth_session import AuthSession, AuthSessionError
 from core.crawler import Crawler
 from core.diff_scan import compare_findings
 from core.lab_validator import LabValidator
+from core.openapi_importer import import_endpoints
 from core.recon import Recon
 from core.reporter import Reporter
 from core.scanner import Scanner
 from core.scope import AuthorizationError, authorize_targets
-from core.utils import Utils
+from core.utils import Utils, load_yaml
 from core.validator import Validator
 from core.workflow import Workflow
 from models.endpoint_class import Endpoint
@@ -129,7 +131,62 @@ def parse_args():
         action="store_true",
         help="Exit non-zero in headless mode if findings are detected.",
     )
+    parser.add_argument(
+        "--auth-config",
+        default="",
+        help="Path to an auth config YAML (see config/auth.yaml) for an authenticated login flow.",
+    )
+    parser.add_argument(
+        "--bearer-token",
+        default="",
+        help="Static bearer token attached to every scanner request.",
+    )
+    parser.add_argument(
+        "--session-file",
+        default="",
+        help="Path to load an existing session from (if present) and/or save the resulting session to.",
+    )
+    parser.add_argument(
+        "--openapi",
+        default="",
+        help="Path to an OpenAPI/Swagger spec; discovered operations are added to the endpoint set.",
+    )
+    parser.add_argument(
+        "--scan-profile",
+        default="full",
+        help="Module subset from config/scan_profiles.yaml: full|web|api. Ignored if --modules is explicit.",
+    )
+    parser.add_argument(
+        "--revalidate",
+        action="store_true",
+        help="Re-send each finding's request once more to confirm reproducibility before reporting.",
+    )
+    parser.add_argument(
+        "--fail-on-new-findings",
+        action="store_true",
+        help="Exit non-zero if --baseline-findings comparison shows any new critical/high finding.",
+    )
+    parser.add_argument(
+        "--list-modules",
+        action="store_true",
+        help="Print available modules/plugins (enabled state + description) and exit.",
+    )
     return parser.parse_args()
+
+
+def apply_scan_profile(selected_modules, all_modules, profile_name, path="config/scan_profiles.yaml"):
+    profile_name = str(profile_name or "full").strip().lower()
+    if profile_name == "full" or not os.path.exists(path):
+        return selected_modules
+
+    profiles = load_yaml(path) or {}
+    profile = (profiles.get("profiles") or {}).get(profile_name)
+    if not profile:
+        return selected_modules
+
+    allowed = set(profile.get("modules", []))
+    filtered = [m for m in selected_modules if m in allowed and m in all_modules]
+    return filtered or selected_modules
 
 
 def convert_to_endpoints(urls):
@@ -499,6 +556,20 @@ def main():
     reporter = Reporter()
     workflow = Workflow()
 
+    if args.list_modules:
+        for name, meta in sorted(scanner.available_modules().items()):
+            status = "enabled" if meta.get("enabled") else "disabled"
+            print(f"{name} [{status}] - {meta.get('description', '')}")
+        return 0
+
+    auth_cfg = None
+    if args.auth_config:
+        try:
+            auth_cfg = load_yaml(args.auth_config)
+        except FileNotFoundError as exc:
+            print(f"[!] {exc}")
+            auth_cfg = None
+
     fallback_targets = load_scope()
     replay_data = load_replay_session(args.replay_session) if args.replay_session else None
 
@@ -508,6 +579,8 @@ def main():
         if args.modules.lower() != "all":
             selected_modules = [m for m in parse_csv(args.modules) if m in all_modules]
             selected_modules = selected_modules or all_modules
+        else:
+            selected_modules = apply_scan_profile(selected_modules, all_modules, args.scan_profile)
 
         run_context = {
             "target_type": args.target_type,
@@ -557,6 +630,8 @@ def main():
     authorization_candidates = list(targets)
     if isinstance(lab_environment_url, str) and lab_environment_url.startswith(("http://", "https://")):
         authorization_candidates.append(lab_environment_url)
+    if auth_cfg and auth_cfg.get("enabled", True) and auth_cfg.get("login_url"):
+        authorization_candidates.append(auth_cfg["login_url"])
 
     try:
         authorized_hosts = authorize_targets(
@@ -572,6 +647,24 @@ def main():
         return 2
 
     utils.set_authorized_hosts(authorized_hosts)
+
+    auth_session = AuthSession(utils)
+    if args.session_file and os.path.exists(args.session_file):
+        try:
+            auth_session.load_session(args.session_file)
+            print(f"[+] Loaded session from {args.session_file}")
+        except AuthSessionError as exc:
+            print(f"[!] {exc}")
+    if args.bearer_token:
+        auth_session.set_bearer_token(args.bearer_token)
+    if auth_cfg and auth_cfg.get("enabled", True) and auth_cfg.get("login_url"):
+        try:
+            auth_session.login(auth_cfg)
+            print(f"[+] Authenticated via login flow: {auth_cfg.get('login_url')}")
+        except AuthSessionError as exc:
+            print(f"[!] Authenticated login failed: {exc}")
+    if args.session_file and (auth_cfg or args.bearer_token):
+        auth_session.save_session(args.session_file)
 
     if RICH_AVAILABLE and not args.headless:
         context_table = Table(title="Run Context", style="green")
@@ -615,6 +708,14 @@ def main():
             print(f"    Endpoints found: {len(crawled)}")
         all_endpoints.extend(convert_to_endpoints(crawled))
 
+    if args.openapi:
+        try:
+            imported = import_endpoints(args.openapi, base_url_override=(targets[0] if targets else None))
+            all_endpoints.extend(imported)
+            print(f"[+] Imported {len(imported)} endpoints from OpenAPI spec: {args.openapi}")
+        except (FileNotFoundError, ValueError) as exc:
+            print(f"[!] OpenAPI import failed: {exc}")
+
     deduped = {}
     for endpoint in all_endpoints:
         deduped[endpoint.url] = endpoint
@@ -635,6 +736,9 @@ def main():
         selected_modules=run_context["selected_modules"],
         progress_callback=print_module_progress,
     )
+
+    if args.revalidate:
+        findings = [validator.revalidate(f, utils) for f in findings]
 
     run_context["recon"] = recon_data
     outputs = reporter.write(run_context, all_endpoints, findings, utils)
@@ -716,6 +820,9 @@ def main():
                 print(f"- {label}: {outputs[key]}")
 
     if args.headless and args.fail_on_findings and findings:
+        return 2
+
+    if args.fail_on_new_findings and diff_result and diff_result.get("has_new_critical_or_high"):
         return 2
 
     return 0
