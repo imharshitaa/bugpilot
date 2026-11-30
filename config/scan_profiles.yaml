@@ -1,0 +1,33 @@
+# scan_profiles.yaml
+# Named module subsets selected via --scan-profile. Only applied when
+# --modules is left at its default ("all"); an explicit --modules list
+# always wins.
+
+profiles:
+  web:
+    description: Browser-facing web application checks.
+    modules:
+      - xss
+      - sqli
+      - misconfig
+      - open_redirect
+      - path_traversal
+      - file_inclusion_indicator
+      - cors_misconfig
+      - csrf
+      - file_upload_testing
+      - xxe
+
+  api:
+    description: API/service-oriented checks -- auth, authorization, and data handling.
+    modules:
+      - auth_bypass
+      - bfla
+      - idor
+      - jwt_validation_weaknesses
+      - cors_misconfig
+      - rate_limit_bruteforce
+      - graphql_specific_testing
+      - business_logic_abuse
+      - insecure_deserialization
+      - ssrf

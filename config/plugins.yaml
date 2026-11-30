@@ -1,1 +1,6 @@
-plugins: {}
+plugins:
+  custom_header_check:
+    enabled: false
+    description: "Example external plugin -- flags a custom internal debug header left enabled. See plugins/examples/custom_header_check.py."
+    source: python_file
+    path: plugins/examples/custom_header_check.py

@@ -53,3 +53,6 @@ modules:
   xxe:
     enabled: true
     description: XML External Entity parsing indicator checks.
+  bfla:
+    enabled: true
+    description: Broken function-level authorization checks on common privileged paths.

@@ -19,6 +19,7 @@ SEVERITY_LEVEL = {
     "graphql_specific_testing": "medium",
     "file_upload_testing": "high",
     "xxe": "high",
+    "bfla": "high",
 }
 
 

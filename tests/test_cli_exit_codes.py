@@ -9,6 +9,7 @@ connection-refused, never any real network I/O) or the bundled local
 labapp fixture -- never an external target.
 """
 
+import json
 import sys
 
 import main as main_module
@@ -94,3 +95,84 @@ def test_fail_on_findings_returns_exit_code_2_when_labapp_has_findings(
     )
 
     assert main_module.main() == 2
+
+
+def test_list_modules_returns_0_and_prints_module_names(monkeypatch, tmp_path, capsys):
+    _patch_reporter_output(monkeypatch, tmp_path)
+    _patch_argv(monkeypatch, "--list-modules")
+
+    assert main_module.main() == 0
+    out = capsys.readouterr().out
+    assert "bfla" in out
+
+
+def _fake_run_modules_with_high_severity_finding(self, endpoints=None, selected_modules=None, progress_callback=None):
+    return [
+        {
+            "type": "sqli",
+            "normalized_type": "sqli",
+            "cwe": "CWE-89",
+            "severity": "high",
+            "endpoint": "http://fixed-endpoint-for-test/",
+            "payload": "' OR '1'='1",
+            "evidence": "synthetic evidence for --fail-on-new-findings test",
+            "confidence": 0.9,
+        }
+    ]
+
+
+def test_fail_on_new_findings_returns_exit_code_2_for_new_high_severity_finding(
+    monkeypatch, tmp_path, labapp_server
+):
+    from core.scanner import Scanner
+
+    _patch_reporter_output(monkeypatch, tmp_path)
+    _disable_redirect_following(monkeypatch)
+    monkeypatch.setattr(Scanner, "run_modules", _fake_run_modules_with_high_severity_finding)
+
+    baseline_path = tmp_path / "baseline.json"
+    baseline_path.write_text(json.dumps([]))
+
+    _patch_argv(
+        monkeypatch,
+        "--headless",
+        "--authorize",
+        "--fail-on-new-findings",
+        "--baseline-findings",
+        str(baseline_path),
+        "--targets",
+        labapp_server + "/",
+        "--modules",
+        "misconfig",
+    )
+
+    assert main_module.main() == 2
+
+
+def test_fail_on_new_findings_returns_0_when_high_severity_finding_already_in_baseline(
+    monkeypatch, tmp_path, labapp_server
+):
+    from core.scanner import Scanner
+
+    _patch_reporter_output(monkeypatch, tmp_path)
+    _disable_redirect_following(monkeypatch)
+    monkeypatch.setattr(Scanner, "run_modules", _fake_run_modules_with_high_severity_finding)
+
+    baseline_findings = _fake_run_modules_with_high_severity_finding(None)
+    baseline_path = tmp_path / "baseline.json"
+    baseline_path.write_text(json.dumps(baseline_findings))
+
+    _patch_argv(
+        monkeypatch,
+        "--headless",
+        "--authorize",
+        "--fail-on-new-findings",
+        "--baseline-findings",
+        str(baseline_path),
+        "--targets",
+        labapp_server + "/",
+        "--modules",
+        "misconfig",
+    )
+
+    assert main_module.main() == 0

@@ -18,6 +18,7 @@
   ];
   const SAMPLE_SET = new Set(SAMPLE_URLS);
   const SUBCOMMANDS = ['scan', 'crawl', 'recon', 'test', 'exploit'];
+  const NO_TARGET_COMMANDS = ['list-modules'];
 
   const PATH_STATUSES = [
     ['/', 200],
@@ -27,6 +28,14 @@
     ['/admin', 403],
     ['/robots.txt', 200],
     ['/sitemap.xml', 200],
+  ];
+
+  const MODULE_NAMES = [
+    'xss', 'sqli', 'ssrf', 'xxe', 'path_traversal', 'file_inclusion_indicator',
+    'insecure_deserialization', 'auth_bypass', 'idor', 'bfla',
+    'jwt_validation_weaknesses', 'csrf', 'misconfig', 'cors_misconfig',
+    'open_redirect', 'rate_limit_bruteforce', 'business_logic_abuse',
+    'graphql_specific_testing', 'file_upload_testing',
   ];
 
   function sleep(ms) {
@@ -57,32 +66,33 @@
 
   function printVulnTable(target) {
     const host = new URL(target).hostname;
-    line('[+] simulated findings:', 'running');
+    line('[+] simulated findings (confidence-gated, enriched with CWE/CVSS):', 'running');
     line(
-      pad('ID', 7) + '| ' + pad('Severity', 8) + '| ' + pad('Category', 20) + '| ' + pad('Endpoint', 34) + '| Evidence',
+      pad('ID', 7) + '| ' + pad('Severity', 8) + '| ' + pad('Category', 20) + '| ' + pad('CWE', 9) + '| ' + pad('Endpoint', 30) + '| Evidence',
       'info'
     );
-    line(pad('V-001', 7) + '| ' + pad('HIGH', 8) + '| ' + pad('SQLi', 20) + '| ' + pad(host + '/search?q=test', 34) + '| boolean/time response diff', 'vuln');
-    line(pad('V-002', 7) + '| ' + pad('MEDIUM', 8) + '| ' + pad('Missing Headers', 20) + '| ' + pad(host + '/', 34) + '| CSP/X-Frame-Options absent', 'vuln');
-    line(pad('V-003', 7) + '| ' + pad('MEDIUM', 8) + '| ' + pad('Weak Rate Limit', 20) + '| ' + pad(host + '/login', 34) + '| repeated auth accepted', 'vuln');
+    line(pad('V-001', 7) + '| ' + pad('HIGH', 8) + '| ' + pad('SQLi', 20) + '| ' + pad('CWE-89', 9) + '| ' + pad(host + '/search?q=test', 30) + '| boolean/time response diff', 'vuln');
+    line(pad('V-002', 7) + '| ' + pad('MEDIUM', 8) + '| ' + pad('Missing Headers', 20) + '| ' + pad('CWE-16', 9) + '| ' + pad(host + '/', 30) + '| CSP/X-Frame-Options absent', 'vuln');
+    line(pad('V-003', 7) + '| ' + pad('HIGH', 8) + '| ' + pad('BFLA', 20) + '| ' + pad('CWE-862', 9) + '| ' + pad(host + '/admin', 30) + '| privileged path reachable (confidence 0.45, below default threshold)', 'warn');
   }
 
   async function runScan(target) {
     const root = target.replace(/\/$/, '');
-    line('[~] phase: discovery', 'running');
+    line('[~] phase: discovery (crawl + recon)', 'running');
     await sleep(80);
     for (let i = 0; i < PATH_STATUSES.length; i++) {
       const [path, code] = PATH_STATUSES[i];
       line('[>] tested: ' + root + path + ' | status=' + code, 'info');
       await sleep(55);
     }
-    line('[~] phase: active checks (confidence-gated)', 'running');
+    line('[~] phase: active checks (confidence-gated, ' + MODULE_NAMES.length + ' modules available)', 'running');
     await sleep(80);
-    line('[>] module-set: xss, sqli, misconfig, rate_limit_bruteforce, ...', 'info');
+    line('[>] module-set: xss, sqli, misconfig, bfla, rate_limit_bruteforce, ...', 'info');
     await sleep(80);
     line('[>] xss: findings=0 (confidence below threshold or no reflection observed)', 'info');
     line('[>] sqli: findings=1 confidence=0.80', 'vuln');
     line('[>] misconfig: findings=1 confidence=0.70', 'vuln');
+    line('[>] bfla: findings=1 confidence=0.45 (suppressed by default min_confidence)', 'warn');
     line('[>] rate_limit_bruteforce: findings=1 confidence=0.55 (suppressed by default min_confidence)', 'warn');
     printVulnTable(target);
   }
@@ -97,6 +107,7 @@
       await sleep(55);
     }
     line('[+] total endpoints discovered: ' + found.length, 'running');
+    line('[i] an OpenAPI/Swagger spec can be imported instead of/alongside crawling (--openapi) — see Discovery section above', 'info');
   }
 
   async function runRecon(target) {
@@ -105,20 +116,34 @@
     line('[>] host: ' + new URL(target).hostname, 'info');
     line('[>] tls: checked | cert chain inspected (simulated)', 'info');
     line('[>] headers: Server, Content-Security-Policy, X-Frame-Options snapshot (simulated)', 'info');
+    line('[>] known-CVE banner match: checked against local static snapshot only, no live NVD/EPSS/KEV lookup (simulated)', 'info');
   }
 
   async function runTest(target) {
-    line('[~] running module pipeline (same engine as scan, --validate-findings none)', 'running');
+    line('[~] stage: scan (discovery + detection modules)', 'running');
     await sleep(100);
     await runScan(target);
+    line('[~] stage: --revalidate (re-send each finding, check it still reproduces)', 'running');
+    await sleep(120);
+    line('[>] V-001 SQLi: reproduced=true, confidence 0.80 -> 0.90', 'vuln');
+    line('[>] V-002 Missing Headers: reproduced=true, confidence 0.70 -> 0.80', 'vuln');
   }
 
   async function runExploit(target) {
-    line('[~] isolated validation started (--validate-findings all)', 'running');
+    line('[~] stage: test (scan + --revalidate)', 'running');
+    await sleep(100);
+    await runTest(target);
+    line('[~] stage: --validate-findings all (isolated bundled-lab confirmation)', 'running');
     await sleep(120);
     line('[>] selected: V-001 SQLi', 'info');
     line('[+] validation evidence: injectable parameter confirmed (simulated)', 'vuln');
     line('[+] evidence file: reports/output/run_<timestamp>/findings.json (simulated path)', 'info');
+  }
+
+  function runListModules() {
+    line('[+] available modules (config/modules.yaml):', 'running');
+    MODULE_NAMES.forEach((name) => line('  ' + name + ' [enabled]', 'info'));
+    line('[+] plugins (config/plugins.yaml): custom_header_check [disabled]', 'info');
   }
 
   async function runSimulated(sub, target) {
@@ -143,6 +168,7 @@
 
   function printHelp() {
     line('Use: bugpilot <scan|crawl|recon|test|exploit> <sample-url>', 'info');
+    line('Or:  bugpilot list-modules', 'info');
     line('Sample URLs: ' + SAMPLE_URLS.join(', '), 'info');
     line('Other commands: help, clear', 'info');
   }
@@ -167,6 +193,13 @@
     const parts = cmd.trim().split(/\s+/);
     let sub = (parts[1] || '').toLowerCase();
     if (sub === 'expoit') sub = 'exploit';
+
+    if (NO_TARGET_COMMANDS.includes(sub)) {
+      line('[~] SIMULATED_MODE — scripted transcript, no network requests made', 'warn');
+      runListModules();
+      return;
+    }
+
     const target = parts[2] || '';
 
     if (!SUBCOMMANDS.includes(sub)) {

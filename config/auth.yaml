@@ -1,0 +1,31 @@
+# auth.yaml
+# Template for authenticated scanning. Disabled by default -- copy this
+# file, fill in real lab/test credentials, and pass it via
+# `--auth-config path/to/your-auth.yaml`. Never commit real credentials.
+
+enabled: false
+
+# Login request issued once via core/auth_session.py before scanning
+# starts. The resulting cookies (and any bearer token) are attached to
+# every subsequent request through the existing Utils.http_request chokepoint.
+login_url: "http://127.0.0.1:5000/login"
+method: "POST"
+username_field: "username"
+password_field: "password"
+username: "alice"
+password: "secret"
+
+# Substring that must appear in the login response body for the login to
+# be considered successful. Required -- login fails closed otherwise.
+success_indicator: "Login submitted"
+
+# Any additional form fields the login endpoint requires (e.g. a CSRF
+# token value, a tenant id).
+extra_fields: {}
+
+# Optional second identity, used by an authorization tester to replay a
+# request under a different account than the primary session.
+secondary:
+  enabled: false
+  username: "bob"
+  password: "secret"

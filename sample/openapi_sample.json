@@ -1,0 +1,25 @@
+{
+  "openapi": "3.0.0",
+  "info": {"title": "Sample API", "version": "1.0.0"},
+  "servers": [{"url": "https://api.example.test/v1"}],
+  "paths": {
+    "/users": {
+      "get": {
+        "summary": "List users",
+        "parameters": [{"name": "page", "in": "query"}]
+      },
+      "post": {
+        "summary": "Create user"
+      }
+    },
+    "/users/{id}": {
+      "parameters": [{"name": "id", "in": "path"}],
+      "get": {
+        "summary": "Get a user"
+      },
+      "delete": {
+        "summary": "Delete a user"
+      }
+    }
+  }
+}

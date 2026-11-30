@@ -16,6 +16,16 @@ class Reporter:
         os.makedirs(path, exist_ok=True)
         return run_id, path
 
+    def _reproduction_command(self, finding):
+        """Best-effort curl reproduction using the recorded endpoint. Most
+        modules test via GET against a URL that already contains the test
+        payload in its path/query; for modules whose payload is descriptive
+        rather than a literal replayable value (e.g. idor's mutated-ID
+        narrative), this reconstructs the request that was actually sent,
+        not a guaranteed proof-of-concept."""
+        endpoint = finding.get("endpoint", "")
+        return f"curl -i '{endpoint}'" if endpoint else "N/A"
+
     def _severity_counts(self, findings):
         counts = {"critical": 0, "high": 0, "medium": 0, "low": 0}
         for finding in findings:
@@ -83,6 +93,10 @@ class Reporter:
                     f"- Risk: {finding.get('risk', 'N/A')}",
                     f"- Risk Score: {finding.get('risk_score', 'N/A')}",
                     f"- Risk Rating: {finding.get('risk_rating', 'N/A')}",
+                    f"- CWE Name: {finding.get('cwe_name', 'N/A')}",
+                    f"- CVSS Reference: {finding.get('cvss_score', 'N/A')} ({finding.get('cvss_vector', 'N/A')})",
+                    f"- Reproduced on Re-check: {finding.get('reproduced', 'not re-checked -- pass --revalidate (used by `test`/`exploit`) to confirm')}",
+                    f"- Reproduction Command: {self._reproduction_command(finding)}",
                     f"- Mitigation: {finding.get('mitigation', 'N/A')}",
                     f"- References: {finding.get('references', 'N/A')}",
                     f"- Lab Validation (controlled environment): {finding.get('lab_validation', 'N/A')}",
@@ -108,12 +122,17 @@ class Reporter:
                 level = {"critical": "error", "high": "error", "medium": "warning", "low": "note"}.get(level, "note")
 
             if rule_id not in rules:
+                tags = ["security"]
+                cwe = str(finding.get("cwe") or "")
+                if cwe:
+                    tags.append(cwe)
                 rules[rule_id] = {
                     "id": rule_id,
                     "name": rule_id,
                     "shortDescription": {"text": str(finding.get("type", rule_id))},
+                    "fullDescription": {"text": str(finding.get("cwe_name", ""))},
                     "help": {"text": str(finding.get("mitigation", "Review and remediate finding."))},
-                    "properties": {"tags": ["security"]},
+                    "properties": {"tags": tags},
                 }
 
             endpoint = str(finding.get("endpoint", ""))
